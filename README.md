@@ -2,36 +2,87 @@
 
 **The open data commons for local LLM inference.**
 
-Open-source LLMs are running on millions of devices worldwide — but all the valuable usage data (what tasks people use, which prompts work, failure modes, performance patterns) dies on the device. Meanwhile, closed-source providers silently collect this data to improve their models.
+---
 
-**OpenTraces changes that.** We're building a community-owned data commons where local LLM users can voluntarily contribute anonymized inference telemetry, creating a shared resource that benefits everyone.
+## Why This Exists
+
+Closed-source models have pulled ahead — not because of better architecture, but because of better data.
+
+Fable (Anthropic), GPT (OpenAI), and Gemini (Google) reach state-of-the-art performance by feeding real user interactions back into their training pipelines. Every prompt you send, every regeneration you trigger, every correction you make — it all flows into their models. They have a **closed improvement loop**: deploy model → collect real-world traces → improve model → deploy again.
+
+Open-source has no equivalent.
+
+Millions of users run Llama, Gemma, Mistral, and Qwen locally every day. They use these models for coding, writing, analysis, creative work, and problem-solving. That data — the prompts, the responses, the failures, the corrections — is **infinitely valuable for training**. But it dies on the device. Every single day, the open-source ecosystem throws away the exact data that closed-source providers use to widen the gap.
+
+**This is not a technical problem. It's an infrastructure problem.**
+
+Open-source models are trained on static, curated datasets. They don't see real users, real tasks, real failure modes. Meanwhile, closed-source models improve continuously from live production data. If this continues, the gap will only grow.
+
+**OpenTraces closes the loop.** We're building the open data infrastructure that gives the open-source community what closed-source providers already have: real-world usage data at scale. Every prompt, every response, every preference signal — collected voluntarily, shared openly, used to make open-source models better.
+
+This is how open-source stays competitive. Not with more compute. Not with bigger teams. With **better data**.
 
 ---
 
-## The Problem
+## What Closed-Source Providers Collect (And We Should Too)
 
-When you run Llama 3, Gemma, or Mistral locally:
-- No feedback loop exists from real-world usage to model improvement
-- Researchers can't study how models actually perform in production
-- Users can't see which models work best for their use cases
-- The open-source ecosystem has zero telemetry data
+OpenAI, Anthropic, and Google collect everything. To compete, we need to match that signal:
 
-Cloud providers have all this data. We're building the open alternative.
+**Full interaction data:**
+- Prompts and completions (instruction-following, reasoning, creative tasks)
+- Multi-turn conversations (context handling, coherence)
+- User corrections and edits (what was wrong, what was better)
+- Regeneration events (first response was bad → user asked again)
+- Thumbs up/down and explicit feedback (preference signals for DPO/RLHF)
+
+**Usage patterns:**
+- Task categories (coding, summarization, Q&A, translation, creative, analysis)
+- Model selection (which model users pick for which task)
+- Session length and interaction patterns
+- Abandoned conversations (model failed to engage)
+
+**Performance signals:**
+- Inference latency per model per hardware
+- Token throughput (tokens/sec)
+- Hardware configuration (GPU, RAM, quantization level)
+- Error rates and failure modes
+
+**Training-ready outputs:**
+- High-quality instruction/response pairs (filtered, deduplicated, scored)
+- Preference pairs (rejected vs. chosen responses for DPO)
+- Hard negatives (where models hallucinate, refuse, or fail)
+- Edge cases and distribution gaps (what models never see in training data)
+
+This is the data that makes models better. Open-source needs it. OpenTraces collects it.
 
 ---
 
-## What We Collect
+## Data Collection Tiers
 
-**Metadata only — never raw prompts or responses:**
+**You choose what you share.** OpenTraces uses tiered consent — start with metadata, opt into more as you get comfortable:
+
+**Tier 0 — Metadata (always on, lowest risk):**
 - Model name/version/quantization
 - Token counts (input/output)
-- Inference latency
-- Hardware specs (GPU model, RAM, CPU)
-- Task category (coding, summarization, Q&A, creative, etc.)
-- Regeneration rates (quality signal)
-- Error/failure patterns
+- Inference latency and throughput
+- Hardware specs (GPU, RAM, CPU)
+- Task category (auto-classified)
+- Error codes and failure patterns
 
-Everything is opt-in, transparent, and privacy-first.
+**Tier 1 — Interaction data (opt-in, high training value):**
+- Prompts and completions (full text)
+- Multi-turn conversations
+- User edits and corrections
+- Regeneration events
+- Explicit feedback (thumbs up/down)
+
+**Tier 2 — Preference signals (opt-in, gold for RLHF/DPO):**
+- Rejected vs. chosen response pairs
+- Conversation abandonment (model failed)
+- Quality scores and rankings
+- Context window usage patterns
+
+Everything is opt-in, transparent, and privacy-first. You control exactly what leaves your device.
 
 ---
 
@@ -40,13 +91,13 @@ Everything is opt-in, transparent, and privacy-first.
 ```
 ┌─────────────────┐
 │   Edge Agent    │  ← Runs on your device (Ollama/llama.cpp hook)
-│   (agent/)      │     Captures metadata, batches locally
+│   (agent/)      │     Captures full interactions + metadata, batches locally
 └────────┬────────┘
          │
          ▼
 ┌─────────────────┐
-│ Privacy Layer   │  ← PII detection + k-anonymity + differential privacy
-│ (privacy/)      │     Ensures no personal data leaves your device
+│ Privacy Layer   │  ← PII detection + user-controlled filtering
+│ (privacy/)      │     Tiered consent: you choose what leaves your device
 └────────┬────────┘
          │
          ▼
@@ -58,7 +109,7 @@ Everything is opt-in, transparent, and privacy-first.
          ▼
 ┌─────────────────┐
 │   Datasets      │  ← Monthly dumps to HuggingFace
-│   (datasets/)   │     Public, anonymized, research-access tiers
+│   (datasets/)   │     Training-ready: instruction pairs, preference data, metadata
 └────────┬────────┘
          │
          ▼
@@ -73,7 +124,7 @@ Everything is opt-in, transparent, and privacy-first.
 ## Components
 
 ### `agent/` — Edge Collector
-Lightweight daemon that hooks into Ollama, llama.cpp, and other local inference engines. Captures metadata locally, batches it, and uploads periodically.
+Lightweight daemon that hooks into Ollama, llama.cpp, and other local inference engines. Captures full interactions (prompts, responses, corrections, preference signals) plus metadata. Batches locally and uploads based on your tier preference.
 
 **Installation (one-liner):**
 ```bash
@@ -83,16 +134,17 @@ opentraces start
 ```
 
 ### `privacy/` — Sanitization Layer
-PII detection (NER-based, runs on-device), k-anonymity enforcement, and optional differential privacy noise injection. This is what makes the system trustworthy.
+PII detection (NER-based, runs on-device), user-controlled tier filtering, and optional differential privacy noise injection. You decide what leaves your device — metadata only, or full interactions.
 
 ### `collector/` — Ingestion Server
 Simple API that receives batched telemetry, validates it, and stores it in structured format (Parquet/DuckDB). Deployable anywhere.
 
 ### `datasets/` — Publisher
-Scripts that package aggregated data into HuggingFace Datasets with multiple access tiers:
-- **Tier 0**: Fully public aggregated statistics
-- **Tier 1**: Anonymized traces (research access)
-- **Tier 2**: Raw traces (trusted partners, data trust governance)
+Scripts that package collected data into HuggingFace Datasets — **training-ready**:
+- **Tier 0**: Infrastructure insights (metadata, latency, hardware stats) — fully public
+- **Tier 1**: Instruction/response pairs (anonymized prompts + completions) — research access
+- **Tier 2**: Preference data (rejected vs. chosen pairs for DPO/RLHF) — research access
+- **Tier 3**: Full interaction corpus (multi-turn, corrections, edge cases) — trusted partners
 
 ### `dashboard/` — Explorer
 Web UI to visualize community insights: model usage patterns, hardware distribution, latency trends, task categories, failure modes.
@@ -104,47 +156,55 @@ Python and JavaScript SDKs for custom applications to report telemetry. OpenTele
 
 ## Privacy Model
 
-**Your data, your choice:**
+**Your data, your choice — tiered consent:**
 - 100% opt-in — nothing is collected unless you explicitly enable it
-- No raw prompts or responses — metadata only
+- Tier 0 (metadata) is on by default; Tier 1 & 2 require explicit opt-in
 - PII detection runs locally before anything leaves your device
-- k-anonymity: data is only published when it represents N+ users
-- Differential privacy: statistical noise added to aggregated datasets
+- You can change your tier at any time
 - Full transparency: open-source code, auditable pipeline
+- You can export or delete your contributed data at any time
 
-**What we never collect:**
-- Raw prompts or completions
-- IP addresses or device identifiers
-- Personal files or content
-- Anything that can identify you
+**What you control:**
+- Tier 0: Model/hardware/latency stats (lowest risk, always useful)
+- Tier 1: Full prompts and responses (high training value, PII-stripped)
+- Tier 2: Preference signals and corrections (gold for RLHF/DPO)
+
+**What we never collect without explicit consent:**
+- Raw prompts or completions (Tier 1+)
+- Personal identifiers (names, emails, phone numbers, addresses)
+- Files or content you didn't explicitly send to the model
+- Anything that can identify you without your knowledge
 
 ---
 
 ## Roadmap
 
 ### Phase 1: MVP (Q3 2026)
-- [ ] Edge agent for Ollama (captures metadata)
+- [ ] Edge agent for Ollama (captures full interactions + metadata)
+- [ ] Privacy layer (PII detection + tiered consent)
 - [ ] Basic collector API
-- [ ] First HuggingFace dataset dump
-- [ ] Privacy layer (PII detection + k-anonymity)
+- [ ] First HuggingFace dataset dump (instruction/response pairs)
 
 ### Phase 2: Community (Q4 2026)
 - [ ] Dashboard v1
 - [ ] llama.cpp integration
 - [ ] Python SDK
+- [ ] Preference data collection (Tier 2)
 - [ ] 1,000+ active devices
 
 ### Phase 3: Research (Q1 2027)
 - [ ] Differential privacy implementation
-- [ ] Research-access tier
+- [ ] Research-access tier with DPO-ready preference pairs
 - [ ] Academic partnerships
+- [ ] First open-source model fine-tuned on OpenTraces data
 - [ ] 10,000+ active devices
 
 ### Phase 4: Impact (Q2 2027+)
 - [ ] Data trust governance
 - [ ] Federated learning experiments
-- [ ] Model improvement insights
+- [ ] Continuous model improvement pipeline
 - [ ] Industry adoption
+- [ ] Close the gap with closed-source providers
 
 ---
 
@@ -155,10 +215,10 @@ Python and JavaScript SDKs for custom applications to report telemetry. OpenTele
 # Install the edge agent
 curl -fsSL https://opentraces.dev/install.sh | bash
 
-# Initialize (interactive setup)
+# Initialize (interactive setup — choose your data tier)
 opentraces init
 
-# Start collecting (opt-in, you control what's shared)
+# Start collecting (you control what's shared)
 opentraces start
 ```
 
@@ -207,20 +267,26 @@ OpenTraces is a community project. We're exploring data trust governance to ensu
 
 ## FAQ
 
-**Q: Is this like telemetry that companies use to spy on users?**  
-A: No. This is 100% opt-in, open-source, and community-owned. You see exactly what's collected, and you control what's shared. The goal is to benefit the community, not a corporation.
+**Q: Isn't this what OpenAI and Anthropic already do?**  
+A: Yes — but they do it closed-source, for their benefit. We're doing it open-source, for the community's benefit. Same data, opposite governance.
 
-**Q: What if someone uses my prompts for something bad?**  
-A: We never collect raw prompts. Only metadata (model name, token counts, latency, task category). PII detection runs locally before anything leaves your device.
+**Q: What if my prompts contain sensitive information?**  
+A: The PII detection layer runs locally before anything leaves your device. It strips names, emails, phone numbers, addresses, and other identifiers. You can also review what would be sent before enabling Tier 1 or 2. If you're uncomfortable, stay on Tier 0 (metadata only).
+
+**Q: How is this data used to improve open-source models?**  
+A: The collected data is published as training-ready datasets on HuggingFace: instruction/response pairs for SFT, preference pairs for DPO/RLHF, and metadata for infrastructure optimization. Any open-source model team can use this data to improve their models — just like closed-source providers do internally.
 
 **Q: Can I see the data?**  
-A: Yes! Aggregated datasets are published monthly on HuggingFace. The dashboard shows real-time community insights.
+A: Yes! Aggregated datasets are published monthly on HuggingFace. The dashboard shows real-time community insights. Everything is transparent and auditable.
 
 **Q: Who owns the data?**  
-A: The community. Datasets are published under open licenses (CDLA-Permissive). No single entity controls the data.
+A: You do. You contribute it under an open license (CDLA-Permissive), but you retain ownership. The community benefits from the aggregated dataset, but no single entity controls it.
 
 **Q: How is this different from OpenTelemetry?**  
-A: OpenTelemetry is a general observability standard. OpenTraces is specifically for LLM inference telemetry, with privacy-first design and community data sharing.
+A: OpenTelemetry is a general observability standard. OpenTraces is specifically for LLM inference telemetry, with privacy-first design, tiered consent, and community data sharing for model training.
+
+**Q: Won't this make open-source models just as good as closed-source?**  
+A: That's the goal. Closed-source models have a data advantage. OpenTraces gives open-source the same signal: real-world usage, real failures, real preferences. The models that use this data will improve faster.
 
 ---
 
@@ -238,5 +304,7 @@ Datasets: CDLA-Permissive 2.0
 - **Email**: med.el.harchaoui@gmail.com
 
 ---
+
+**Closed-source has the data advantage. OpenTraces gives it to open-source.**
 
 **Join us in building the open data commons for AI.**
